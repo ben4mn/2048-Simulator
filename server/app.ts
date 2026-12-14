@@ -14,13 +14,16 @@ import { deriveVaultKey, encryptSecret, decryptSecret } from './keyVault.js';
 import {
   clearSessionCookie,
   createRequireAuth,
+  SESSION_COOKIE,
   setSessionCookie,
   signSession,
+  verifySession,
   userToJson,
   type AuthedRequest,
 } from './auth.js';
 import { createRateLimiter } from './rateLimit.js';
 import { callProvider, ProviderError } from './aiProxy.js';
+import { consumeTicket, readFleetCookie, verifyFleetToken } from './fleet-auth-client.js';
 
 const USERNAME_RE = /^[a-z0-9_-]{3,32}$/i;
 const PROVIDERS: readonly Provider[] = ['anthropic', 'openai'];
@@ -64,7 +67,44 @@ export function createApp(config: AppConfig): App2048 {
   app.use(express.json({ limit: '32kb' }));
   app.use(cookieParser());
 
-  const requireAuth = createRequireAuth(config, db);
+  // ---- fleet-auth (Ben signs in once at auth.4mn.org with Face ID) ----------
+  // Maps only to the ADMIN_USERNAME account, and only while it is an admin. Never logs tokens.
+  const fleetHosts = config.fleetAuthHosts ?? [];
+  const requestHost = (req: Request) => String(req.headers.host ?? '').trim().toLowerCase().replace(/:\d+$/, '');
+  const fleetAdmin = () => {
+    const u = config.adminUsername ? db.getUserByUsername(config.adminUsername.toLowerCase()) : undefined;
+    return u && u.is_admin ? u : undefined;
+  };
+  const baseRequireAuth = createRequireAuth(config, db);
+  const requireAuth = (req: AuthedRequest, res: Response, next: NextFunction): void => {
+    const cookies = (req.cookies ?? {}) as Record<string, string>;
+    const current = cookies[SESSION_COOKIE];
+    const hasSession = current ? verifySession(config.jwtSecret, current) !== null : false;
+    if (!hasSession) {
+      const fa = readFleetCookie(req.headers.cookie ?? '');
+      const host = requestHost(req);
+      const admin = fa && fleetHosts.includes(host) && verifyFleetToken(fa, { aud: host }) ? fleetAdmin() : undefined;
+      if (admin) {
+        const token = signSession(config.jwtSecret, admin.id);
+        setSessionCookie(config, req, res, token);
+        req.cookies = { ...cookies, [SESSION_COOKIE]: token };
+      }
+    }
+    baseRequireAuth(req, res, next);
+  };
+
+  app.get('/__fleet-auth/callback', (req: Request, res: Response) => {
+    const host = requestHost(req);
+    const admin = fleetAdmin();
+    const ticket = typeof req.query.ticket === 'string' ? req.query.ticket : '';
+    if (!admin || !fleetHosts.includes(host) || !consumeTicket(ticket, host)) {
+      res.status(401).type('text/plain').send('That sign-in link expired or was already used. Go back and try again.');
+      return;
+    }
+    setSessionCookie(config, req, res, signSession(config.jwtSecret, admin.id));
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, safeReturn(req.query.return));
+  });
 
   const authLimiter = createRateLimiter({
     ...config.authRateLimit,
@@ -269,4 +309,9 @@ export function createApp(config: AppConfig): App2048 {
   });
 
   return { app, db };
+}
+
+/** A same-origin path to go back to after the fleet-auth callback (no //host or backslash tricks), else '/'. */
+export function safeReturn(r: unknown): string {
+  return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') && !r.includes('\\') ? r : '/';
 }

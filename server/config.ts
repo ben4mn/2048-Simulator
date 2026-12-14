@@ -32,6 +32,11 @@ export interface AppConfig {
   authRateLimit: RateLimitConfig;
   /** AI proxy: per-user. */
   aiRateLimit: RateLimitConfig;
+  /**
+   * fleet-auth (auth.4mn.org Face ID): hostnames this app serves. A valid ticket (any of them) or
+   * shared `fa` cookie (*.4mn.org ones) signs in as the ADMIN_USERNAME admin. Empty = off.
+   */
+  fleetAuthHosts?: string[];
 }
 
 const MIN_SECRET_LENGTH = 32;
@@ -82,5 +87,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     distDir: env.DIST_DIR || path.resolve(process.cwd(), 'dist'),
     authRateLimit: { windowMs: 15 * 60 * 1000, max: 20 },
     aiRateLimit: { windowMs: 60 * 60 * 1000, max: 10 },
+    fleetAuthHosts: (env.FLEET_AUTH_HOSTS ?? '2048.zyroi.com,2084.4mn.org')
+      .split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean),
   };
 }
