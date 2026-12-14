@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 
 export default tseslint.config(
-  { ignores: ['dist', 'dist-server', 'dev-dist', 'node_modules', 'data'] },
+  { ignores: ['dist', 'dist-server', 'dev-dist', 'node_modules', 'data', 'server/fleet-auth-client.ts' /* vendored from ben4mn/fleet-auth, kept unedited */] },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {

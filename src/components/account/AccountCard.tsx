@@ -62,6 +62,12 @@ interface AuthFormProps {
   onClearError: () => void;
 }
 
+/** Ben (the admin) signs in once at auth.4mn.org with Face ID; it sends him back here signed in. */
+function fleetSignInUrl(): string {
+  const { origin, pathname, search } = window.location;
+  return `https://auth.4mn.org/sso?return=${encodeURIComponent(origin + pathname + search)}`;
+}
+
 function AuthForm({ login, register, error, onClearError }: AuthFormProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
@@ -165,6 +171,18 @@ function AuthForm({ login, register, error, onClearError }: AuthFormProps) {
             ? 'Log In'
             : 'Create Account'}
       </button>
+
+      {mode === 'login' && (
+        <a
+          href={fleetSignInUrl()}
+          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 bg-surface-raised border border-dark-border text-text-muted hover:text-text-primary text-sm font-medium rounded-lg transition-colors"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M12 9v4h-1M9 16c1.7 1.3 4.3 1.3 6 0" />
+          </svg>
+          Admin: sign in with Face ID
+        </a>
+      )}
 
       <p className="text-[11px] text-text-muted">
         An account is optional — the simulator works fully without one. Sign in to use your own

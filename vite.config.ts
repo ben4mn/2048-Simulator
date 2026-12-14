@@ -38,6 +38,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        // The fleet-auth sign-in callback must reach the server, not the cached SPA shell.
+        navigateFallbackDenylist: [/^\/__fleet-auth\//],
       },
     }),
   ],
